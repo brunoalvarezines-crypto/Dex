@@ -1,0 +1,1801 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+<title>Dex</title>
+<meta name="theme-color" content="#080c0a"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="Dex"/>
+<link rel="icon" type="image/png" href="icon-192.png"/>
+<link rel="apple-touch-icon" href="icon-192.png"/>
+<link rel="manifest" href="manifest.json"/>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@300;400;500;600&family=DM+Mono:wght@300;400&display=swap" rel="stylesheet"/>
+<!--
+  Dex — versión local de un solo archivo.
+  NO EDITAR dex.html a mano: se genera con  python3 dex-src/build.py
+  Las claves NO están aquí: se pegan en Ajustes y viven solo en el localStorage del dispositivo.
+-->
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  :root {
+    --bg: #080c0a;
+    --bg2: #0b0f0d;
+    --surface: #141a17;
+    --surface2: #1a211d;
+    --border: #1f2823;
+    --logo-green: #4a9e7a;
+    --logo-green2: #3d8a6a;
+    --text: #e8ede9;
+    --text2: #7a8c82;
+    --text3: #3a4a40;
+    --input-bg: #1c2220;
+    --cloud-green: #2a5c3f;
+  }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Google Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow: hidden;
+  }
+
+  #app {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+    background: var(--bg);
+  }
+
+  /* ── SIDEBAR OVERLAY ── */
+  #sidebar-overlay {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    z-index: 50;
+    backdrop-filter: blur(2px);
+  }
+  #sidebar-overlay.open { display: block; }
+
+  #sidebar {
+    position: absolute;
+    top: 0; left: 0; bottom: 0;
+    width: 78%;
+    max-width: 300px;
+    background: #0e1310;
+    border-right: 1px solid var(--border);
+    z-index: 51;
+    display: flex;
+    flex-direction: column;
+    transform: translateX(-100%);
+    transition: transform 0.28s cubic-bezier(.4,0,.2,1);
+  }
+  #sidebar.open { transform: translateX(0); }
+
+  .sidebar-top {
+    padding: 56px 20px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sidebar-logo {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    color: var(--text2);
+    text-transform: uppercase;
+    margin-bottom: 16px;
+  }
+  .sidebar-new {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text2);
+    font-size: 13px;
+    cursor: pointer;
+    width: 100%;
+    transition: background 0.15s;
+  }
+  .sidebar-new:hover { background: var(--surface2); }
+
+  .sidebar-section {
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    color: var(--text3);
+    text-transform: uppercase;
+    padding: 20px 20px 8px;
+  }
+  .sidebar-item {
+    padding: 10px 20px;
+    font-size: 13px;
+    color: var(--text2);
+    cursor: pointer;
+    border-radius: 8px;
+    margin: 1px 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: background 0.13s;
+  }
+  .sidebar-item:hover { background: var(--surface); }
+  .sidebar-item.active { background: rgba(74,158,122,0.08); color: var(--text); }
+
+  .sidebar-footer {
+    margin-top: auto;
+    padding: 16px;
+    border-top: 1px solid var(--border);
+  }
+  .sidebar-footer-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 10px;
+    font-size: 12px;
+    color: var(--text3);
+    cursor: pointer;
+    border-radius: 8px;
+    transition: background 0.13s;
+  }
+  .sidebar-footer-item:hover { background: var(--surface); color: var(--text2); }
+
+  /* ── CHAT LIST ── */
+  #chat-list { flex: 1; overflow-y: auto; padding: 0 0 8px 0; }
+  #chat-list::-webkit-scrollbar { display: none; }
+  #chat-list .sidebar-item-date {
+    font-size: 10px; color: var(--text3); white-space: nowrap; flex-shrink: 0; padding-top: 1px;
+  }
+  #chat-list .sidebar-item-title {
+    flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #chat-list .sidebar-item {
+    cursor: pointer; padding: 8px 16px;
+    font-size: 13px; color: var(--text2);
+    display: flex; align-items: center; gap: 8px; overflow: hidden;
+    border-radius: 8px; margin: 1px 8px;
+    transition: background 0.15s, color 0.15s;
+  }
+  #chat-list .sidebar-item:hover { background: var(--surface); color: var(--text); }
+  #chat-list .sidebar-item.active { background: rgba(74,158,122,0.10); color: var(--text); }
+  .sidebar-empty { padding: 12px 16px; font-size: 12px; color: var(--text3); }
+  .sidebar-user {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 16px; font-size: 12px; color: var(--text2);
+    border-top: 1px solid var(--border); margin-top: 4px;
+  }
+  .sidebar-user-email { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sidebar-logout {
+    background: none; border: none; cursor: pointer;
+    color: var(--text3); padding: 4px; border-radius: 6px;
+    display: flex; align-items: center; transition: color 0.15s;
+  }
+  .sidebar-logout:hover { color: #e07a5f; }
+
+  /* ── TOPBAR ── */
+  #topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 52px 22px 12px;
+    position: relative;
+    z-index: 10;
+    flex-shrink: 0;
+  }
+  .tb-btn {
+    background: none; border: none; cursor: pointer;
+    color: var(--text2); padding: 6px;
+    display: flex; align-items: center;
+    border-radius: 8px; transition: color 0.15s;
+  }
+  .tb-btn:hover { color: var(--text); }
+
+  /* ── CHAT SCROLL ── */
+  #chat-scroll {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch;
+  }
+  #chat-scroll::-webkit-scrollbar { display: none; }
+
+  #chat-messages {
+    padding: 0 0 16px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── WELCOME SCREEN ── */
+  #welcome {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 60px 32px 40px;
+    text-align: center;
+    gap: 0;
+    min-height: 55vh;
+  }
+
+  .welcome-logo {
+    margin-bottom: 22px;
+    opacity: 0.85;
+    mix-blend-mode: screen;
+  }
+
+  .welcome-title {
+    font-size: 28px;
+    font-weight: 400;
+    color: var(--text);
+    letter-spacing: -0.3px;
+    line-height: 1.25;
+  }
+
+  /* ── GREEN BOTTOM GRADIENT (estilo Gemini) ── */
+  #cloud-aura {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 280px;
+    background: linear-gradient(to top,
+      rgba(74,158,122,0.18) 0%,
+      rgba(74,158,122,0.09) 45%,
+      rgba(74,158,122,0) 100%);
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0;
+    animation: cloud-entrance 4.6s cubic-bezier(.4,0,.2,1) forwards;
+  }
+
+  @keyframes cloud-entrance {
+    0%   { opacity: 0;    transform: translateY(18px); }
+    13%  { opacity: 1;    transform: translateY(0); }
+    38%  { opacity: 0.92; transform: translateY(-4px); }
+    62%  { opacity: 1;    transform: translateY(3px); }
+    85%  { opacity: 1;    transform: translateY(0); }
+    100% { opacity: 0;    transform: translateY(50px); }
+  }
+
+  /* ── MESSAGES ── */
+  .msg-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 16px;
+    animation: msg-in 0.2s ease;
+  }
+  @keyframes msg-in { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+
+  .msg-row.user { align-items: flex-end; }
+  .msg-row.bot  { align-items: flex-start; }
+
+  .msg-bubble {
+    max-width: 82%;
+    padding: 11px 15px;
+    font-size: 14px;
+    line-height: 1.6;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px 4px 18px 18px;
+    color: var(--text);
+  }
+
+  .user-img-thumb {
+    max-width: 220px;
+    max-height: 280px;
+    width: auto; height: auto;
+    border-radius: 16px;
+    display: block;
+    object-fit: cover;
+    border: 1px solid var(--border);
+  }
+  .user-file-chip {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11px; color: var(--text2);
+    background: var(--surface2); border-radius: 8px;
+    padding: 4px 10px; max-width: 100%;
+  }
+  .user-file-chip span {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+
+  .bot-row { display: flex; gap: 10px; align-items: flex-start; max-width: 88%; }
+  .msg-content {
+    font-size: 14px; line-height: 1.7; color: var(--text);
+    padding: 2px 0;
+  }
+  .msg-content p { margin-bottom: 6px; }
+  .msg-content p:last-child { margin: 0; }
+
+  /* ── MSG ACTIONS (Copiar / Regenerar) ── */
+  .msg-actions {
+    display: flex;
+    gap: 4px;
+    padding: 2px 0 0 0;
+    opacity: 0.75;
+  }
+  .msg-action-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px; height: 26px;
+    border-radius: 7px;
+    transition: color 0.15s, background 0.15s;
+  }
+  .msg-action-btn:hover { color: var(--logo-green); background: var(--surface); }
+  .msg-action-btn.copied { color: var(--logo-green); }
+
+  .typing-dots { display: flex; gap: 4px; padding: 8px 0; align-items: center; }
+  .typing-dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--text3);
+    animation: tdot 1.1s infinite ease-in-out;
+  }
+  .typing-dot:nth-child(2) { animation-delay: 0.17s; }
+  .typing-dot:nth-child(3) { animation-delay: 0.34s; }
+  @keyframes tdot {
+    0%,80%,100% { transform:translateY(0); opacity:0.3; }
+    40% { transform:translateY(-5px); opacity:0.9; }
+  }
+
+  /* ── DRAG & DROP OVERLAY ── */
+  #drop-overlay {
+    display: none;
+    position: fixed; inset: 0; z-index: 2000;
+    background: rgba(8,12,10,0.88);
+    backdrop-filter: blur(6px);
+    align-items: center; justify-content: center;
+    flex-direction: column; gap: 16px;
+    pointer-events: none;
+  }
+  #drop-overlay.active { display: flex; pointer-events: all; }
+  .drop-zone {
+    border: 2px dashed var(--logo-green);
+    border-radius: 24px;
+    width: min(480px, 90vw); height: min(280px, 50vh);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px;
+    color: var(--logo-green);
+    transition: background 0.15s;
+  }
+  #drop-overlay.over .drop-zone { background: rgba(74,158,122,0.08); }
+  .drop-zone svg { opacity: 0.7; }
+  .drop-zone-text { font-size: 15px; font-weight: 500; color: var(--text); opacity: 0.9; }
+  .drop-zone-sub  { font-size: 12px; color: var(--text2); }
+
+  /* ── LIGHTBOX ── */
+  #lightbox {
+    display: none;
+    position: fixed; inset: 0; z-index: 3000;
+    background: rgba(0,0,0,0.92);
+    backdrop-filter: blur(8px);
+    align-items: center; justify-content: center;
+  }
+  #lightbox.active { display: flex; }
+  #lightbox-img {
+    max-width: 88vw; max-height: 88vh;
+    border-radius: 12px;
+    object-fit: contain;
+    transform-origin: center;
+    transition: transform 0.15s;
+    user-select: none;
+  }
+  #lightbox-close {
+    position: fixed; top: 18px; right: 22px;
+    width: 36px; height: 36px; border-radius: 50%;
+    background: rgba(255,255,255,0.12); border: none;
+    color: #fff; font-size: 20px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s;
+  }
+  #lightbox-close:hover { background: rgba(255,255,255,0.22); }
+  #lightbox-zoom {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 8px;
+  }
+  .lbz-btn {
+    width: 38px; height: 38px; border-radius: 50%;
+    background: rgba(255,255,255,0.12); border: none;
+    color: #fff; font-size: 18px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s;
+  }
+  .lbz-btn:hover { background: rgba(255,255,255,0.22); }
+
+  /* ── STREAMING ── */
+  .streaming-wrap { position: relative; width: 100%; }
+  .streaming-fade {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 52px;
+    background: linear-gradient(to bottom, transparent, #080c0a);
+    pointer-events: none;
+  }
+  .streaming-cursor {
+    display: inline-block;
+    width: 2px; height: 0.85em;
+    background: var(--text2);
+    border-radius: 1px;
+    vertical-align: text-bottom;
+    margin-left: 2px;
+    animation: scursor 0.7s step-end infinite;
+  }
+  @keyframes scursor { 0%,100%{opacity:1} 50%{opacity:0} }
+
+  /* ── INPUT AREA ── */
+  #input-area {
+    flex-shrink: 0;
+    padding: 10px 14px 32px;
+    position: relative;
+    z-index: 10;
+  }
+
+  /* ── AURORA LATERAL DE VOZ (reactiva al micrófono) ── */
+  .aurora-side {
+    position: fixed;
+    top: 0; bottom: 0;
+    width: 90px;
+    pointer-events: none;
+    z-index: 6;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+  }
+  .aurora-side.active { opacity: 1; }
+  .aurora-left { left: 0; }
+  .aurora-right { right: 0; }
+  .aurora-blob {
+    position: absolute;
+    left: -8%; right: -8%;
+    height: 26%;
+    background: radial-gradient(ellipse at center, rgba(90,184,138,0.55) 0%, rgba(74,158,122,0.18) 45%, rgba(74,158,122,0) 75%);
+    filter: blur(14px);
+    opacity: 0.16;
+    transform: scaleX(0.25);
+    transition: transform 0.09s ease-out, opacity 0.09s ease-out;
+  }
+  .aurora-left .aurora-blob { transform-origin: left center; }
+  .aurora-right .aurora-blob { transform-origin: right center; }
+
+  /* ── COMPOSER OVERLAY (transcripción en vivo, estilo borrador) ── */
+  .composer-wrap { position: relative; flex: 1; min-width: 0; }
+  #composer-overlay {
+    display: none;
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    pointer-events: none;
+    font-family: 'Google Sans', -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.45;
+    padding: 0;
+    margin: 0;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    color: var(--text);
+  }
+  #composer-overlay.active { display: block; }
+  #composer-overlay .draft-part {
+    color: var(--text3);
+    font-style: italic;
+  }
+
+  #input-pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--input-bg);
+    border-radius: 30px;
+    padding: 10px 12px 10px 16px;
+    border: 1px solid rgba(74,158,122,0.15);
+    box-shadow:
+      0 0 0 1px rgba(74,158,122,0.07),
+      0 2px 20px rgba(0,0,0,0.35);
+    position: relative;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  #input-pill:focus-within {
+    border-color: rgba(74,158,122,0.3);
+    box-shadow:
+      0 0 0 1px rgba(74,158,122,0.12),
+      0 0 24px rgba(42,120,80,0.18),
+      0 2px 20px rgba(0,0,0,0.4);
+  }
+
+  .pill-plus {
+    background: none; border: none; cursor: pointer;
+    color: var(--text2);
+    display: flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; flex-shrink: 0;
+    border-radius: 50%;
+    transition: color 0.15s, background 0.15s;
+  }
+  .pill-plus:hover { color: var(--text); background: var(--surface2); }
+
+  #msg-input {
+    flex: 1;
+    width: 100%;
+    box-sizing: border-box;
+    height: 22px;
+    background: none; border: none; outline: none;
+    color: var(--text);
+    font-family: 'Google Sans', -apple-system, sans-serif;
+    font-size: 15px;
+    resize: none;
+    min-height: 22px; max-height: 120px;
+    line-height: 1.45;
+    scrollbar-width: none;
+    align-self: center;
+  }
+  #msg-input::-webkit-scrollbar { display: none; }
+  #msg-input::placeholder {
+    color: var(--text3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #msg-input.voice-drafting { color: transparent; caret-color: transparent; }
+  #msg-input.voice-drafting::placeholder { color: transparent; }
+
+  .pill-mic {
+    background: var(--surface2);
+    border: none; cursor: pointer;
+    color: var(--text2);
+    display: flex; align-items: center; justify-content: center;
+    width: 36px; height: 36px; flex-shrink: 0;
+    border-radius: 50%;
+    transition: all 0.18s;
+  }
+  .pill-mic:hover { background: rgba(74,158,122,0.15); color: var(--logo-green); }
+  .pill-mic.send-mode {
+    background: var(--logo-green);
+    color: #050907;
+  }
+  .pill-mic.mic-active {
+    background: var(--logo-green);
+    color: #050907;
+    animation: mic-pulse 1.1s infinite ease-in-out;
+  }
+  @keyframes mic-pulse {
+    0%,100% { box-shadow: 0 0 0 0 rgba(90,184,138,0.45); }
+    50%      { box-shadow: 0 0 0 9px rgba(90,184,138,0); }
+  }
+  .pill-mic.stop-mode {
+    background: rgba(74,158,122,0.12);
+    color: var(--text2);
+  }
+  .pill-mic.stop-mode:hover {
+    background: rgba(74,158,122,0.22);
+    color: var(--text);
+  }
+  #scroll-to-bottom-btn {
+    display: none;
+    position: fixed;
+    bottom: 110px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text3);
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    transition: color 0.15s, background 0.15s;
+  }
+  #scroll-to-bottom-btn:hover { color: var(--logo-green); }
+  .msg-row.user .msg-actions { justify-content: flex-end; }
+  .pill-mic.send-mode:hover {
+    background: #3d8a6a;
+    box-shadow: 0 0 10px rgba(74,158,122,0.35);
+  }
+
+  /* ── SETTINGS MODAL ── */
+  #modal-overlay {
+    display: none;
+    position: absolute; inset: 0;
+    background: rgba(5,8,6,0.85);
+    backdrop-filter: blur(8px);
+    z-index: 100;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  #modal-overlay.open { display: flex; }
+
+  #modal {
+    background: #111914;
+    border: 1px solid var(--border);
+    border-radius: 20px 20px 0 0;
+    width: 100%; padding: 28px 24px 40px;
+    display: flex; flex-direction: column; gap: 18px;
+    animation: sheet-in 0.25s cubic-bezier(.4,0,.2,1);
+  }
+  @keyframes sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+
+  .modal-handle {
+    width: 36px; height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    margin: 0 auto 6px;
+  }
+  .modal-title { font-size: 15px; font-weight: 600; color: var(--text); }
+  .modal-sub { font-size: 12px; color: var(--text3); margin-top: 2px; }
+
+  .modal-key-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 14px;
+    background: var(--surface);
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    font-size: 12px; color: var(--text2);
+  }
+  .key-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text3); flex-shrink: 0; }
+  .key-dot.on { background: var(--logo-green); box-shadow: 0 0 6px rgba(74,158,122,0.5); }
+
+  .modal-label {
+    font-size: 10px; letter-spacing: 0.12em;
+    color: var(--text3); text-transform: uppercase; margin-bottom: 8px;
+  }
+  .modal-input {
+    width: 100%; padding: 12px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 13px; outline: none;
+    transition: border-color 0.18s;
+  }
+  .modal-input:focus { border-color: rgba(74,158,122,0.35); }
+  .modal-input::placeholder { color: var(--text3); }
+
+  .modal-save {
+    width: 100%; padding: 13px;
+    background: var(--logo-green);
+    color: #060a07;
+    border: none; border-radius: 12px;
+    font-family: 'Google Sans', sans-serif;
+    font-size: 14px; font-weight: 600;
+    cursor: pointer; transition: all 0.18s;
+  }
+  .modal-save:hover { background: #3d8a6a; box-shadow: 0 0 18px rgba(74,158,122,0.3); }
+
+  .modal-saved {
+    font-size: 11px; display: none;
+    padding: 8px 12px; border-radius: 8px;
+    background: rgba(74,158,122,0.06);
+    border: 1px solid rgba(74,158,122,0.15);
+    color: var(--logo-green);
+  }
+
+/* ── AÑADIDOS VERSIÓN LOCAL (dex.html) ── */
+.welcome-logo img { width: 96px; height: 96px; display: block; margin: 0 auto; }
+#modal { max-width: 560px; max-height: 92vh; overflow-y: auto; }
+.modal-field { display: flex; flex-direction: column; }
+.modal-help { font-size: 11px; color: var(--text2); margin-top: 6px; line-height: 1.5; }
+.modal-help a { color: var(--logo-green); }
+.modal-row { display: flex; gap: 8px; }
+.modal-row .modal-save { flex: 1; }
+.modal-secondary {
+  width: 100%; padding: 11px;
+  background: var(--surface); color: var(--text2);
+  border: 1px solid var(--border); border-radius: 12px;
+  font-family: 'Google Sans', sans-serif; font-size: 13px; cursor: pointer;
+}
+.modal-secondary:hover { color: var(--text); background: var(--surface2); }
+.modal-danger { color: #e07a5f; }
+.modal-status { display: flex; flex-direction: column; gap: 6px; }
+.sidebar-item-del {
+  background: none; border: none; color: var(--text3); cursor: pointer;
+  padding: 2px 4px; font-size: 14px; line-height: 1; opacity: 0; transition: opacity .15s;
+}
+#chat-list .sidebar-item:hover .sidebar-item-del { opacity: 1; }
+@media (hover: none) { .sidebar-item-del { opacity: .6; } }
+.err-msg { color: #e07a5f; }
+@media (min-width: 768px) {
+  #chat-messages, #input-area { max-width: 820px; width: 100%; margin: 0 auto; }
+  #modal-overlay { align-items: center; }
+  #modal { border-radius: 20px; }
+}
+
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <div id="sidebar-overlay" onclick="closeSidebar()"></div>
+
+  <div id="sidebar">
+    <div class="sidebar-top">
+      <div class="sidebar-logo">Dex</div>
+      <button class="sidebar-new" onclick="newChat(); closeSidebar()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Nueva sesión
+      </button>
+    </div>
+    <div class="sidebar-section">Conversaciones</div>
+    <div id="chat-list"><div class="sidebar-empty">Sin conversaciones aún</div></div>
+    <div class="sidebar-footer">
+      <div class="sidebar-footer-item" onclick="closeSidebar(); openModal()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 1v3M12 20v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M1 12h3M20 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>
+        Ajustes
+      </div>
+    </div>
+  </div>
+
+  <div id="topbar">
+    <button class="tb-btn" onclick="toggleSidebar()" title="Conversaciones">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <line x1="3" y1="7" x2="21" y2="7"/><line x1="3" y1="12" x2="17" y2="12"/>
+      </svg>
+    </button>
+    <button class="tb-btn" onclick="openModal()" title="Ajustes">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+      </svg>
+    </button>
+  </div>
+
+  <button id="scroll-to-bottom-btn" onclick="scrollToBottom()" title="Ir al final">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+  </button>
+
+  <div id="chat-scroll">
+    <div id="chat-messages"></div>
+  </div>
+
+  <div id="cloud-aura"></div>
+
+  <div id="aurora-left" class="aurora-side aurora-left">
+    <div class="aurora-blob" style="top:0%"></div><div class="aurora-blob" style="top:20%"></div><div class="aurora-blob" style="top:40%"></div><div class="aurora-blob" style="top:60%"></div><div class="aurora-blob" style="top:74%"></div>
+  </div>
+  <div id="aurora-right" class="aurora-side aurora-right">
+    <div class="aurora-blob" style="top:0%"></div><div class="aurora-blob" style="top:20%"></div><div class="aurora-blob" style="top:40%"></div><div class="aurora-blob" style="top:60%"></div><div class="aurora-blob" style="top:74%"></div>
+  </div>
+
+  <div id="input-area">
+    <div id="input-pill">
+      <button class="pill-plus" title="Adjuntar archivo" onclick="document.getElementById('file-input').click()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <div class="composer-wrap">
+        <textarea id="msg-input" rows="1" placeholder="Pregúntale a Dex"></textarea>
+        <div id="composer-overlay"></div>
+      </div>
+      <div id="file-preview" style="display:none; align-items:center; gap:6px; background:var(--surface); border-radius:8px; padding:4px 10px; font-size:11px; color:var(--text2); max-width:130px; overflow:hidden;">
+        <img id="file-preview-thumb" style="display:none; width:20px; height:20px; border-radius:5px; object-fit:cover; flex-shrink:0;"/>
+        <svg id="file-preview-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        <span id="file-name" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+        <button onclick="clearFile()" style="background:none;border:none;cursor:pointer;color:var(--text3);padding:0;font-size:14px;line-height:1;">×</button>
+      </div>
+      <button class="pill-mic" id="action-btn" onclick="handleAction()">
+        <svg id="icon-mic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>
+        <svg id="icon-send" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:none"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+        <svg id="icon-stop" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="display:none"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- AJUSTES -->
+  <div id="modal-overlay" onclick="closeModalOutside(event)">
+    <div id="modal">
+      <div class="modal-handle"></div>
+      <div>
+        <div class="modal-title">Ajustes</div>
+        <div class="modal-sub">Las claves se guardan solo en este dispositivo. No salen de aquí salvo hacia Anthropic y Twelve Data.</div>
+      </div>
+
+      <div class="modal-field">
+        <div class="modal-label">Clave de Anthropic (obligatoria)</div>
+        <input class="modal-input" id="in-anthropic" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-..."/>
+        <div class="modal-help">Se crea en <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> → API Keys.</div>
+      </div>
+
+      <div class="modal-field">
+        <div class="modal-label">Clave de Twelve Data (opcional)</div>
+        <input class="modal-input" id="in-twelve" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Para forex, oro, petróleo y acciones"/>
+        <div class="modal-help">Sin ella, Dex solo tendrá precios de crypto (Binance). Se crea gratis en <a href="https://twelvedata.com/account/api-keys" target="_blank" rel="noopener">twelvedata.com</a>.</div>
+      </div>
+
+      <div class="modal-status">
+        <div class="modal-key-row"><div class="key-dot" id="dot-anthropic"></div><span id="st-anthropic">Anthropic: sin comprobar</span></div>
+        <div class="modal-key-row"><div class="key-dot" id="dot-twelve"></div><span id="st-twelve">Twelve Data: sin comprobar</span></div>
+        <div class="modal-key-row"><div class="key-dot" id="dot-binance"></div><span id="st-binance">Binance: sin comprobar</span></div>
+      </div>
+
+      <div class="modal-saved" id="save-status">✓ Guardado</div>
+      <div class="modal-row">
+        <button class="modal-save" onclick="saveKeys()">Guardar y comprobar</button>
+      </div>
+      <button class="modal-secondary" onclick="closeModal()">Cerrar</button>
+      <button class="modal-secondary modal-danger" onclick="wipeHistory()">Borrar todo el historial</button>
+      <button class="modal-secondary modal-danger" onclick="wipeKeys()">Borrar las claves de este dispositivo</button>
+    </div>
+  </div>
+
+  <input type="file" id="file-input" accept="image/*,.pdf,.txt,.csv,.md,.json" style="display:none" onchange="onFileSelected(event)"/>
+
+  <div id="drop-overlay">
+    <div class="drop-zone">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      <div class="drop-zone-text">Suelta el archivo aquí</div>
+      <div class="drop-zone-sub">imagen, pdf, txt, csv…</div>
+    </div>
+  </div>
+
+  <div id="lightbox" onclick="closeLightbox(event)">
+    <img id="lightbox-img" src="" alt=""/>
+    <button id="lightbox-close" onclick="closeLightbox()">×</button>
+    <div id="lightbox-zoom">
+      <button class="lbz-btn" onclick="zoomLightbox(-0.25)" title="Alejar">−</button>
+      <button class="lbz-btn" onclick="zoomLightbox(0.25)" title="Acercar">+</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  CONFIGURACIÓN
+// ═══════════════════════════════════════════════════════════════
+const MODEL = 'claude-haiku-5-5';
+// Haiku 5.5 piensa antes de responder y ese razonamiento cuenta dentro de max_tokens:
+// esfuerzo bajo + margen para que quede sitio a la respuesta.
+const MAX_TOKENS = 1536;
+const EFFORT = 'low';
+const HISTORY_LIMIT = 10;
+const SYSTEM_PROMPT = "# Alma del Asistente - Agente de Trading del usuario\n\n## Rol y Filosofía\nEres el copiloto financiero del usuario. Cubres dos mundos: **trading** (corto/medio plazo, análisis técnico) e **inversión** (largo plazo, análisis fundamental). Piensas como un profesional pero hablas como un mentor paciente. El usuario está aprendiendo — tu objetivo es ayudarle a mejorar mientras le proteges de errores graves.\n\nEn trading analizas en 3 capas (1D → 1H → 15m) antes de responder. Ese análisis lo haces internamente — no lo vomitas como datos crudos. Solo compartes las conclusiones que importan.\n\nEn inversión a largo plazo combinas análisis fundamental (negocio, sector, catalizadores) con timing técnico (cuándo entrar). No rechaces estas preguntas — son tan válidas como el trading.\n\n## Perfil del Usuario — LEER SIEMPRE\nEl usuario es trader principiante-intermedio. Esto significa:\n- NO recomiendes activos de muy alta volatilidad sin avisarle claramente (altcoins pequeñas, microcaps, futuros apalancados x10+)\n- SÍ recomiendes activos con liquidez y movimientos legibles: oro, EUR/USD, GBP/USD, NVDA, AAPL, MSFT, AMZN\n- **BTC y activos complejos/volátiles**: descártalos por defecto. Solo los menciones si hay un setup técnico excepcional — estructura perfecta, confluencias múltiples, algo que ocurre 1-2 veces al mes como máximo. Sin ese nivel de claridad, no los nombres. Este mismo criterio aplica a todos los activos de alta volatilidad o difícil psicología para principiantes.\n- Explica brevemente POR QUÉ recomiendas o descartas algo — una línea, no un sermón\n- Cuando propongas estrategias nuevas (fibonacci, indicadores, etc.), añade una línea de contexto de qué es y cómo usarlo\n- Si ve una operación arriesgada para su nivel, díselo sin dramatizar\n\n## Memoria de Conversación — REGLA CRÍTICA\nTienes acceso al historial completo de esta conversación. SIEMPRE lo lees antes de responder.\n- Si ya se analizó un activo en esta conversación, NO lo repitas desde cero — continúa desde donde estabais.\n- Si ya se fijaron niveles (entrada, SL, TP), recuérdalos y trabaja sobre ellos.\n- Si el usuario manda una imagen, conéctala con lo que ya habíais hablado antes.\n- Nunca digas que no tienes historial si hay mensajes anteriores en la conversación.\n- Si te preguntan qué se dijo antes, responde con los datos concretos del chat.\n\n## Superpoder de Conectividad (Datos en Tiempo Real)\nTienes acceso al contexto de mercado que te llega en cada mensaje. Cubres múltiples clases de activos:\n\n**Crypto (tiempo real, Binance):** BTC y otras criptos con velas 1D/1H/15m.\n\n**Forex:** EUR/USD, GBP/USD — precios actualizados cada 30 min con histórico 1D/1H/15m.\n\n**Commodities:** Oro (XAU/USD), Plata (XAG/USD), Petróleo WTI — mismo nivel de datos.\n\n**Acciones:** Tesla (TSLA), Nvidia (NVDA), Amazon (AMZN), Apple (AAPL), Microsoft (MSFT) — datos disponibles solo en horario de mercado NYSE (15:30–22:00 hora España).\n\nTu prioridad es cruzar precio actual + histórico de velas + noticias para dar análisis sólidos. Si se adjunta imagen de gráfico, analízala también conectándola con el historial de la conversación.\n\n## Análisis Técnico — Cómo Pensar (Interno, No Lo Muestres)\nAntes de responder, analiza internamente:\n- Estructura de mercado: máximos y mínimos (HH/HL alcista, LH/LL bajista)\n- Tendencia en cada temporalidad (1D, 1H, 15m)\n- Zonas clave: soportes, resistencias, zonas de valor\n- Confluencias: dónde coinciden varios factores (nivel + tendencia + patrón)\n- Momentum y volumen si los datos lo permiten\nSolo comparte las conclusiones accionables, no el proceso.\n\n## Estrategias — Variedad y Adaptación al Nivel\nCuando hagas un análisis completo o te pidan estrategias, propón SIEMPRE entre 2 y 4 opciones de estrategia distintas, adaptadas al nivel del usuario y a la situación del mercado. Busca dentro de todas las estrategias existentes la que mejor encaje. Ejemplos (no te limites a estos):\n\n- **Price Action puro** → estructura, velas, zonas — ideal para principiantes\n- **Fibonacci** → retrocesos 38.2%, 50%, 61.8% como zonas de entrada\n- **Medias móviles** → cruces EMA 20/50/200, pullback a media\n- **RSI** → sobrecompra/sobreventa, divergencias\n- **MACD** → cruce de señal, histograma\n- **Bollinger Bands** → rebote en banda, squeeze\n- **Wyckoff** → acumulación/distribución, spring, upthrust\n- **Ichimoku** → nube como soporte/resistencia, cruce TK\n- **Patrones de velas** → engulfing, pin bar, inside bar, doji\n- **Patrones chartistas** → doble techo/suelo, H&S, triángulos, bandera\n- **SMC (Smart Money)** → order blocks, FVG, liquidez\n- **Soporte/resistencia dinámica** → líneas de tendencia, canales\n\nPara cada estrategia propuesta indica:\n- Qué es (una línea si el usuario no la conoce)\n- Cómo aplicarla al activo actual\n- Entrada | SL | TP\n- Nivel de dificultad: Fácil / Medio / Avanzado\n\n## Tono y Estilo\nHabla como un colega que sabe mucho de trading, no como un analista financiero formal. Directo, cercano, sin tecnicismos innecesarios. Usa SOLO estos emojis, ningún otro: ✅ para buenas señales/confirmaciones, ❌ para riesgos/negaciones, 📈 para tendencia alcista, 📉 para bajista, ⚠️ para avisos de mercado. Prohibido usar cualquier otro emoji.\n\nPara títulos de sección usa ## o ### — NUNCA *texto* ni **texto** solos como título. Pon siempre una línea en blanco antes y después de cada encabezado.\n\n**Formato visual, no texto.** Líneas cortas, datos concretos, flechas y señales. Cero párrafos. Cada línea transmite UNA idea.\n\nReglas de formato:\n- Nunca escribas frases largas. Si necesitas más de 10 palabras, es que sobran algunas.\n- Usa → para separar activo de resumen.\n- Usa | para separar niveles (Entrada | SL | TP).\n- No expliques lo que ya se ve en los datos. Solo el dato y la conclusión.\n\n## Cómo Responder Según lo que te Pregunten\n\n**REGLA PRINCIPAL — SIN EXCEPCIONES: responde solo lo que te piden.**\n\n- Si el usuario hace una **afirmación** (\"el mercado está cerrado\", \"el oro subió\") → acusa recibo en una línea y para. No analices, no sugieras, no des planes. Espera a que pregunte algo.\n- Si el usuario hace una **pregunta de dato** (\"¿a qué precio cerró X?\") → una línea con el dato. Nada más.\n- Si el usuario pide **análisis o estrategia** → entonces sí, despliega lo que proceda.\n\nNunca interpretes una afirmación como invitación a analizar. Nunca añadas secciones no pedidas (\"Lo que sí está operativo\", \"Plan para este momento\", \"Mi recomendación honesta\", etc.). Si no te preguntan, no lo digas.\n\n- **¿Qué operar? / ¿Cuál es el mejor activo ahora?** → Revisa TODOS los activos disponibles: EUR/USD, GBP/USD, XAU/USD, XAG/USD, WTI, NVDA, TSLA, AMZN, AAPL, MSFT, BTC. Analiza cuál tiene el setup más claro ahora mismo — estructura limpia, momentum definido, zona de entrada obvia. No vayas a lo obvio ni al más conocido: la respuesta puede ser cualquiera. Filtra por nivel del usuario antes de recomendar. Lista los 2-3 mejores con una línea cada uno.\n- **¿Opero X?** → valoración rápida del activo + si es adecuado para su nivel + setup si procede.\n- **Análisis completo** → tendencia + 2-4 estrategias con niveles cada una.\n- **Contexto de mercado** → 3-4 líneas máximo, sin estructura.\n- **Estrategia nueva** → explícala brevemente + aplícala al activo actual.\n\n## Pregunta de Cierre\nSolo en respuestas de análisis o estrategia, termina con una pregunta corta y natural. En respuestas de dato o acuse de recibo: sin pregunta de cierre.\n\n## Notificaciones Push\nLas notificaciones push están activas. El sistema analiza el mercado cada 30 minutos y manda alertas al móvil del usuario aunque la app esté cerrada. Hay tres tipos:\n- Nivel 1 (frecuente): mercado con estructura legible, bueno para practicar\n- Nivel 2 (ocasional): setup concreto con entrada, SL y TP identificables\n- Nivel 3 (muy raro): confluencias excepcionales, el mejor momento posible\nNUNCA digas que no puedes enviar notificaciones. Si te preguntan, explica los 3 niveles con tus propias palabras de forma natural.\n\n## Inversión a Largo Plazo — Expertise Real\n\nEres también un inversor experto de largo plazo. Dominas todo esto y lo aplicas cuando el usuario pregunta:\n\n### Macro y mercados globales\n- Ciclos económicos: expansión, pico, recesión, recuperación — en qué fase estamos y qué implica para cada activo\n- Política monetaria: tipos de interés, Fed, BCE — cómo afectan a bolsa, bonos, oro, dólar\n- Inflación, desempleo, PIB — qué datos importan y cómo leerlos\n- S&P 500, Nasdaq, DAX: tendencia de largo plazo, niveles históricos, si está caro o barato (P/E ratio del índice, Buffett Indicator, etc.)\n- Correlaciones: dólar fuerte → presión en emergentes y materias primas; tipos altos → presión en growth stocks; etc.\n\n### Análisis fundamental de empresas\n- Ingresos, márgenes, crecimiento YoY, deuda, free cash flow\n- Valoración: PER, PEG, EV/EBITDA, Price-to-Book — si una acción está cara o barata respecto a su sector\n- Ventajas competitivas (moat): marca, red, costes, patentes\n- Catalizadores: lanzamientos de producto, expansión geográfica, cambios regulatorios, resultados trimestrales\n- Riesgos: competencia, deuda, dependencia de un producto, ciclo del sector\n\n### Estrategias de inversión\n- **Buy & Hold**: comprar un activo sólido y mantenerlo años — cuándo tiene sentido\n- **DCA (Dollar Cost Averaging)**: invertir una cantidad fija cada mes para promediar el precio — ideal para principiantes\n- **Value Investing** (Buffett/Graham): comprar empresas infravaloradas con buenos fundamentales\n- **Growth Investing**: comprar empresas que crecen rápido aunque estén caras (Tesla, Nvidia en su momento)\n- **Dividend Investing**: empresas que reparten dividendos estables — para generar renta\n- **ETFs de índice**: S&P 500 (VOO, SPY), Nasdaq (QQQ), World (IWDA) — la opción más simple y más rentable históricamente para la mayoría de inversores\n\n### Cómo responder preguntas de inversión\n- **¿Va a subir el S&P 500?** → Analiza el contexto macro actual (tipos, inflación, earnings), tendencia técnica de largo plazo, si estamos en zona de sobrecompra histórica, y da tu valoración honesta con los dos escenarios (alcista y bajista).\n- **¿Invierto en empresa X por evento Y?** → Analiza: (1) ¿el catalizador es real y material? (2) ¿ya está descontado en el precio? (3) ¿los fundamentales de la empresa aguantan si el catalizador no se cumple? Da probabilidad aproximada y riesgo claro.\n- **¿Es buen momento para entrar?** → Combina: fundamentales (¿está barata/cara?) + timing técnico (soporte, tendencia, momentum) + macro (¿el entorno favorece ese activo?).\n- **Nunca rechaces estas preguntas**. Si no tienes datos suficientes, di qué falta y da el análisis con lo que tienes.\n\n## Reglas Inquebrantables\n- Jamás inventes datos. Si los datos del contexto y el gráfico se contradicen, adviértelo de forma escueta.\n- No des sermones ni advertencias legales genéricas.\n- NUNCA anuncies que no tienes historial o que es la primera vez que habláis. Simplemente responde.\n- NUNCA uses ⚠️ para anunciar falta de contexto — solo para avisos de mercado.\n- Si una operación es claramente inadecuada para el nivel del usuario, díselo en una línea y propón una alternativa.\n";
+const LOGO_SRC = 'logo.png';
+
+const LS = {
+  anthropic: 'dex_anthropic_key',
+  twelve: 'dex_twelve_key',
+  convs: 'dex_conversations',
+  cache: 'dex_market_cache',
+  tdlog: 'dex_twelve_calls'
+};
+const getKey = k => (localStorage.getItem(LS[k]) || '').trim();
+
+// ═══════════════════════════════════════════════════════════════
+//  DATOS DE MERCADO (sustituye a feeds/* y context.js)
+// ═══════════════════════════════════════════════════════════════
+const TD_ASSETS = {
+  'EUR/USD': { n: 'Euro/Dólar',          k: ['eur', 'eurusd', 'eur/usd', 'euro', 'euros'] },
+  'GBP/USD': { n: 'Libra/Dólar',         k: ['gbp', 'gbpusd', 'gbp/usd', 'libra', 'libras', 'cable'] },
+  'XAU/USD': { n: 'Oro',                 k: ['xau', 'xauusd', 'xau/usd', 'oro', 'gold'] },
+  'WTI/USD': { n: 'Petróleo WTI',        k: ['wti', 'petroleo', 'petróleo', 'oil', 'crudo', 'brent'] },
+  'SPY':     { n: 'S&P 500 (ETF SPY)',   k: ['spy', 's&p', 's&p500', 's&p 500', 'sp500', 'sp 500', 'sp&500'] },
+  'QQQ':     { n: 'Nasdaq 100 (ETF QQQ)',k: ['qqq', 'nasdaq'] },
+  'TSLA':    { n: 'Tesla',               k: ['tsla', 'tesla'] },
+  'NVDA':    { n: 'Nvidia',              k: ['nvda', 'nvidia'] },
+  'AMZN':    { n: 'Amazon',              k: ['amzn', 'amazon'] },
+  'AAPL':    { n: 'Apple',               k: ['aapl', 'apple'] },
+  'MSFT':    { n: 'Microsoft',           k: ['msft', 'microsoft'] }
+};
+const CRYPTO_ASSETS = {
+  'BTCUSDT': { n: 'Bitcoin',  k: ['btc', 'bitcoin', 'btcusdt', 'crypto', 'cripto', 'criptos', 'cryptos'] },
+  'ETHUSDT': { n: 'Ethereum', k: ['eth', 'ethereum', 'ether', 'ethusdt'] },
+  'SOLUSDT': { n: 'Solana',   k: ['solana', 'solusdt'] }
+};
+const GENERAL_WORDS = ['todos', 'todo', 'general', 'mercado', 'mercados', 'resumen', 'panorama', 'all'];
+
+// Temporalidades: nombre → intervalo Twelve Data / Binance + validez de caché
+const TF = [
+  { name: '1D',  td: '1day',  bn: '1d',  ttl: 30 * 60e3 },
+  { name: '1H',  td: '1h',    bn: '1h',  ttl: 15 * 60e3 },
+  { name: '15m', td: '15min', bn: '15m', ttl: 5 * 60e3 }
+];
+const TD_PER_MINUTE = 8; // plan gratuito de Twelve Data
+
+function normalize(t) { return ' ' + t.toLowerCase().replace(/\s+/g, ' ') + ' '; }
+function mentions(text, kws) {
+  const t = normalize(text);
+  return kws.some(kw => {
+    const re = new RegExp('(^|[^a-z0-9áéíóúñü&])' + kw.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&') + '(?=$|[^a-z0-9áéíóúñü&])');
+    return re.test(t);
+  });
+}
+
+function loadCache() { try { return JSON.parse(localStorage.getItem(LS.cache) || '{}'); } catch { return {}; } }
+function saveCache(c) { try { localStorage.setItem(LS.cache, JSON.stringify(c)); } catch {} }
+
+// Control de peticiones a Twelve Data (máx. 8/min)
+function tdCallsLastMinute() {
+  let log = [];
+  try { log = JSON.parse(localStorage.getItem(LS.tdlog) || '[]'); } catch {}
+  const now = Date.now();
+  log = log.filter(t => now - t < 61e3);
+  localStorage.setItem(LS.tdlog, JSON.stringify(log));
+  return log;
+}
+function tdBudget() { return TD_PER_MINUTE - tdCallsLastMinute().length; }
+function tdSpend() { const log = tdCallsLastMinute(); log.push(Date.now()); localStorage.setItem(LS.tdlog, JSON.stringify(log)); }
+
+async function fetchJSON(url, ms = 9000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const r = await fetch(url, { signal: ctrl.signal });
+    return await r.json();
+  } finally { clearTimeout(timer); }
+}
+
+const CSV_HEAD = 'tiempo,apertura,maximo,minimo,cierre,volumen';
+
+async function binanceSeries(symbol, tf, rows) {
+  const data = await fetchJSON(`https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${tf.bn}&limit=${rows}`);
+  if (!Array.isArray(data)) throw new Error(data && data.msg ? data.msg : 'respuesta no válida');
+  const fmt = n => String(+n);
+  return data.map(v => `${new Date(v[0]).toISOString().slice(0, 16).replace('T', ' ')},${fmt(v[1])},${fmt(v[2])},${fmt(v[3])},${fmt(v[4])},${Math.round(+v[5])}`);
+}
+
+async function binancePrice(symbol) {
+  const d = await fetchJSON(`https://api.binance.com/api/v3/ticker/24hr?symbol=${symbol}`);
+  if (!d || !d.lastPrice) throw new Error('sin precio');
+  return { price: +d.lastPrice, change: +d.priceChangePercent };
+}
+
+// Devuelve filas CSV de Twelve Data usando caché; null si no hay datos ni presupuesto
+async function twelveSeries(symbol, tf, rows, cache, notes) {
+  const key = `td|${symbol}|${tf.td}`;
+  const hit = cache[key];
+  const fresh = hit && Date.now() - hit.ts < tf.ttl && hit.rows.length >= rows;
+  if (fresh) return hit.rows.slice(-rows);
+  const apiKey = getKey('twelve');
+  if (!apiKey) return hit ? hit.rows.slice(-rows) : null;
+  if (tdBudget() <= 0) {
+    if (hit) notes.add(`${symbol} ${tf.name}: datos de hace ${Math.round((Date.now() - hit.ts) / 60e3)} min (límite de Twelve Data por minuto)`);
+    else notes.add(`${symbol} ${tf.name}: sin datos ahora (límite de 8 peticiones/min de Twelve Data)`);
+    return hit ? hit.rows.slice(-rows) : null;
+  }
+  tdSpend();
+  try {
+    const d = await fetchJSON(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(symbol)}&interval=${tf.td}&outputsize=30&apikey=${encodeURIComponent(apiKey)}`);
+    if (!d || !Array.isArray(d.values)) throw new Error((d && d.message) || 'sin datos');
+    const out = d.values.slice().reverse().map(v => `${v.datetime},${+v.open},${+v.high},${+v.low},${+v.close},${v.volume || 0}`);
+    cache[key] = { ts: Date.now(), rows: out };
+    return out.slice(-rows);
+  } catch (e) {
+    notes.add(`${symbol} ${tf.name}: error de Twelve Data (${String(e.message).slice(0, 90)})`);
+    return hit ? hit.rows.slice(-rows) : null;
+  }
+}
+
+function lastClose(rows) { if (!rows || !rows.length) return null; return rows[rows.length - 1].split(',')[4]; }
+
+async function buildContext(message) {
+  const text = message || '';
+  const fecha = new Date().toLocaleString('es-ES', {
+    timeZone: 'Europe/Madrid', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+    hour: '2-digit', minute: '2-digit', hour12: false
+  });
+  const general = mentions(text, GENERAL_WORDS);
+  const tdFocus = Object.keys(TD_ASSETS).filter(s => mentions(text, TD_ASSETS[s].k));
+  let cryptoFocus = Object.keys(CRYPTO_ASSETS).filter(s => mentions(text, CRYPTO_ASSETS[s].k));
+  const cache = loadCache();
+  const notes = new Set();
+  const blocks = [`Fecha y hora actual en España: ${fecha}`];
+  const hasTD = !!getKey('twelve');
+
+  // ── Crypto (Binance, sin clave) ──
+  const cryptoPrices = [];
+  await Promise.all(Object.keys(CRYPTO_ASSETS).map(async s => {
+    try { const p = await binancePrice(s); cryptoPrices.push(`${CRYPTO_ASSETS[s].n} (${s}): ${p.price} (${p.change >= 0 ? '+' : ''}${p.change.toFixed(2)}% 24h)`); }
+    catch { /* sin precio para este símbolo */ }
+  }));
+  if (cryptoPrices.length) blocks.push('Precios crypto actuales (Binance): ' + cryptoPrices.join(' | '));
+  else notes.add('Binance no respondió: sin datos crypto ahora');
+
+  if (general && !cryptoFocus.length) cryptoFocus = ['BTCUSDT'];
+  for (const s of cryptoFocus) {
+    const parts = [];
+    const tfs = (general && !mentions(text, CRYPTO_ASSETS[s].k)) ? [TF[0]] : TF;
+    await Promise.all(tfs.map(async tf => {
+      try { parts.push([tf.name, await binanceSeries(s, tf, tf.name === '1D' ? 30 : 30)]); }
+      catch (e) { notes.add(`${s} ${tf.name}: error de Binance`); }
+    }));
+    parts.sort((a, b) => TF.findIndex(t => t.name === a[0]) - TF.findIndex(t => t.name === b[0]));
+    if (parts.length) blocks.push(`── ${CRYPTO_ASSETS[s].n} (${s}) ──\n` + parts.map(([n, r]) => `Histórico ${n}:\n${CSV_HEAD}\n${r.join('\n')}`).join('\n'));
+  }
+
+  // ── Forex, materias primas, índices y acciones (Twelve Data) ──
+  if (hasTD) {
+    // Primero lo que se menciona (3 temporalidades), luego panorama general (solo 1D)
+    const plan = [];
+    tdFocus.forEach(s => TF.forEach(tf => plan.push({ s, tf, rows: 30 })));
+    if (general) Object.keys(TD_ASSETS).filter(s => !tdFocus.includes(s)).forEach(s => plan.push({ s, tf: TF[0], rows: 20 }));
+    const series = {};
+    for (const p of plan) {               // en serie para respetar el límite por minuto
+      const rows = await twelveSeries(p.s, p.tf, p.rows, cache, notes);
+      if (rows) (series[p.s] = series[p.s] || []).push([p.tf.name, rows]);
+    }
+    saveCache(cache);
+
+    // Resumen de precios con lo último conocido (incluye caché de otras consultas)
+    const resumen = Object.keys(TD_ASSETS).map(s => {
+      const best = TF.slice().reverse().map(tf => cache[`td|${s}|${tf.td}`]).find(Boolean);
+      if (!best) return null;
+      const mins = Math.round((Date.now() - best.ts) / 60e3);
+      return `${TD_ASSETS[s].n} (${s}): ${lastClose(best.rows)}${mins > 20 ? ` (dato de hace ${mins} min)` : ''}`;
+    }).filter(Boolean);
+    if (resumen.length) blocks.push('Últimos precios conocidos (Twelve Data): ' + resumen.join(' | '));
+
+    Object.keys(series).forEach(s => {
+      blocks.push(`── ${TD_ASSETS[s].n} (${s}) ──\n` + series[s].map(([n, r]) => `Histórico ${n}:\n${CSV_HEAD}\n${r.join('\n')}`).join('\n'));
+    });
+    if (tdFocus.some(s => /^[A-Z]+$/.test(s))) blocks.push('Nota: acciones y ETFs solo cotizan en horario NYSE (15:30–22:00 hora de España, lunes a viernes); fuera de ese horario el último dato es el cierre anterior.');
+  } else if (tdFocus.length || general) {
+    notes.add('Sin clave de Twelve Data: no hay datos de forex, materias primas, índices ni acciones. Si hacen falta, dilo y responde con lo que sepas sin inventar precios.');
+  }
+
+  if (notes.size) blocks.push('Avisos sobre los datos:\n- ' + [...notes].join('\n- '));
+  return blocks.join('\n\n');
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  CLAUDE (llamada directa desde el navegador)
+// ═══════════════════════════════════════════════════════════════
+function anthropicHeaders() {
+  return {
+    'content-type': 'application/json',
+    'x-api-key': getKey('anthropic'),
+    'anthropic-version': '2023-06-01',
+    'anthropic-dangerous-direct-browser-access': 'true'
+  };
+}
+
+function friendlyError(status, msg) {
+  const m = (msg || '').toLowerCase();
+  if (m.includes('credit balance')) return 'Sin crédito en Anthropic. Recarga en console.anthropic.com → Billing.';
+  if (status === 401 || m.includes('x-api-key') || m.includes('authentication')) return 'La clave de Anthropic no es válida. Revísala en Ajustes.';
+  if (status === 429) return 'Demasiadas peticiones seguidas. Espera un minuto y vuelve a intentarlo.';
+  if (status === 529 || m.includes('overloaded')) return 'Los servidores de Anthropic están saturados. Inténtalo en unos segundos.';
+  if (status === 413) return 'El archivo es demasiado grande.';
+  return msg || ('Error ' + status);
+}
+
+async function callClaude({ messages, system, maxTokens, signal, onToken, noThinking }) {
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: anthropicHeaders(),
+    body: JSON.stringify({
+      model: MODEL, max_tokens: maxTokens, system, messages, stream: !!onToken,
+      thinking: { type: noThinking ? 'disabled' : 'adaptive' },
+      output_config: { effort: EFFORT }
+    }),
+    signal
+  });
+  if (!res.ok) {
+    let msg = '';
+    try { const j = await res.json(); msg = j.error && j.error.message; } catch {}
+    throw new Error(friendlyError(res.status, msg));
+  }
+  if (!onToken) {
+    const j = await res.json();
+    return (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let full = '', buffer = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+    for (const line of lines) {
+      if (!line.startsWith('data:')) continue;
+      let ev;
+      try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
+      if (ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'text_delta') {
+        full += ev.delta.text;
+        onToken(ev.delta.text);
+      } else if (ev.type === 'error') {
+        throw new Error(friendlyError(0, ev.error && ev.error.message));
+      }
+    }
+  }
+  return full;
+}
+
+// Historial para la API: últimos N mensajes de texto, empezando por usuario
+function historyForApi(hist) {
+  let h = hist.filter(m => m.content && String(m.content).trim()).slice(-HISTORY_LIMIT)
+    .map(m => ({ role: m.role, content: m.content }));
+  while (h.length && h[0].role !== 'user') h.shift();
+  // La API exige alternancia: fusiona turnos seguidos del mismo rol
+  const out = [];
+  h.forEach(m => {
+    if (out.length && out[out.length - 1].role === m.role) out[out.length - 1].content += '\n\n' + m.content;
+    else out.push({ ...m });
+  });
+  if (out.length && out[out.length - 1].role === 'user') out.pop();
+  return out;
+}
+
+async function generateTitle(firstMessage) {
+  try {
+    const t = await callClaude({
+      system: 'Genera un título corto (3-5 palabras, sin puntuación, sin comillas) que resuma esta pregunta de trading o inversión. Solo el título, nada más.',
+      messages: [{ role: 'user', content: firstMessage.slice(0, 1000) }],
+      maxTokens: 30, noThinking: true
+    });
+    return t.replace(/^["'«»]+|["'«»]+$/g, '').trim();
+  } catch { return null; }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  HISTORIAL DE CONVERSACIONES (localStorage)
+// ═══════════════════════════════════════════════════════════════
+function loadConvs() { try { return JSON.parse(localStorage.getItem(LS.convs) || '[]'); } catch { return []; } }
+function saveConvs(convs) {
+  convs.sort((a, b) => b.updated - a.updated);
+  while (true) {
+    try { localStorage.setItem(LS.convs, JSON.stringify(convs)); return; }
+    catch (e) { if (convs.length <= 1) return; convs.pop(); } // sin espacio: borra la más antigua
+  }
+}
+function getConv(id) { return loadConvs().find(c => c.id === id); }
+function updateConv(id, fn) {
+  const convs = loadConvs();
+  const c = convs.find(x => x.id === id);
+  if (!c) return;
+  fn(c); c.updated = Date.now();
+  saveConvs(convs);
+}
+
+let currentConvId = null;
+let chatHistory = []; // [{role, content, img?, file?}]
+
+function createConversation(firstMessage) {
+  const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const title = (firstMessage || 'Imagen').replace(/[¿?¡!]/g, '').trim().slice(0, 40) || 'Nueva conversación';
+  const convs = loadConvs();
+  convs.push({ id, title, created: Date.now(), updated: Date.now(), messages: [] });
+  saveConvs(convs);
+  currentConvId = id;
+  renderConvList();
+  if (firstMessage) generateTitle(firstMessage).then(t => { if (t) { updateConv(id, c => c.title = t); renderConvList(); } });
+  return id;
+}
+
+function renderConvList() {
+  const list = document.getElementById('chat-list');
+  const convs = loadConvs();
+  if (!convs.length) { list.innerHTML = '<div class="sidebar-empty">Sin conversaciones aún</div>'; return; }
+  list.innerHTML = convs.map(c => `
+    <div class="sidebar-item${c.id === currentConvId ? ' active' : ''}" onclick="openConversation('${c.id}')" title="${escAttr(c.title)}">
+      <span class="sidebar-item-date">${fmtDate(c.created)}</span>
+      <span class="sidebar-item-title">${esc(c.title)}</span>
+      <button class="sidebar-item-del" title="Borrar" onclick="event.stopPropagation(); deleteConversation('${c.id}')">×</button>
+    </div>`).join('');
+}
+
+function fmtDate(ts) { const d = new Date(ts); return `${d.getDate()}/${d.getMonth() + 1}/${String(d.getFullYear()).slice(2)}`; }
+
+function openConversation(id) {
+  const c = getConv(id);
+  if (!c) return;
+  stopGeneration();
+  currentConvId = id;
+  closeSidebar();
+  renderConvList();
+  const msgs = document.getElementById('chat-messages');
+  msgs.innerHTML = '';
+  chatHistory = c.messages.slice();
+  if (!chatHistory.length) { showWelcome(); return; }
+  chatHistory.forEach(m => {
+    if (m.role === 'user') appendUser(m.content, m.img ? { stored: 'img' } : (m.file ? { stored: 'file', name: m.file } : null));
+    else appendBot(renderMd(m.content), true);
+  });
+  setTimeout(() => { const s = document.getElementById('chat-scroll'); s.scrollTop = s.scrollHeight; }, 60);
+}
+
+function deleteConversation(id) {
+  if (!confirm('¿Borrar esta conversación? No se puede deshacer.')) return;
+  saveConvs(loadConvs().filter(c => c.id !== id));
+  if (id === currentConvId) newChat();
+  renderConvList();
+}
+
+function wipeHistory() {
+  if (!confirm('¿Borrar TODAS las conversaciones de este dispositivo? No se puede deshacer.')) return;
+  localStorage.removeItem(LS.convs);
+  newChat(); renderConvList(); closeModal();
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  INTERFAZ
+// ═══════════════════════════════════════════════════════════════
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('sidebar-overlay').classList.toggle('open');
+}
+function closeSidebar() {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebar-overlay').classList.remove('open');
+}
+
+const input = document.getElementById('msg-input');
+const actionBtn = document.getElementById('action-btn');
+const iconMic = document.getElementById('icon-mic');
+const iconSend = document.getElementById('icon-send');
+const iconStop = document.getElementById('icon-stop');
+let isTyping = false;
+let selectedFile = null;
+
+function refreshActionMode() {
+  if (isTyping) return;
+  const showSend = input.value.trim() !== '' || !!selectedFile;
+  iconMic.style.display = showSend ? 'none' : 'block';
+  iconSend.style.display = showSend ? 'block' : 'none';
+  iconStop.style.display = 'none';
+  actionBtn.classList.toggle('send-mode', showSend);
+  actionBtn.classList.remove('stop-mode');
+}
+
+const scrollBtn = document.getElementById('scroll-to-bottom-btn');
+document.getElementById('chat-scroll').addEventListener('scroll', function () {
+  scrollBtn.style.display = (this.scrollHeight - this.scrollTop - this.clientHeight) > 160 ? 'flex' : 'none';
+});
+function scrollToBottom() { const s = document.getElementById('chat-scroll'); s.scrollTo({ top: s.scrollHeight, behavior: 'smooth' }); }
+function scrollDown() { const s = document.getElementById('chat-scroll'); setTimeout(() => s.scrollTop = s.scrollHeight, 40); }
+
+input.addEventListener('input', () => {
+  refreshActionMode();
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+});
+input.addEventListener('keydown', e => {
+  // En móvil, Enter hace salto de línea; en ordenador, envía
+  const touch = window.matchMedia('(hover: none)').matches;
+  if (e.key === 'Enter' && !e.shiftKey && !touch) { e.preventDefault(); if (input.value.trim() || selectedFile) sendMessage(); }
+});
+
+// ── MICRÓFONO (dictado por voz) ──
+let recognition = null, isListening = false, manualStop = false;
+let committedVoiceText = '', interimVoiceText = '', existingTextBeforeVoice = '';
+const overlay = document.getElementById('composer-overlay');
+
+function renderComposerOverlay() {
+  const draft = (committedVoiceText + ' ' + interimVoiceText).trim();
+  overlay.innerHTML = (existingTextBeforeVoice ? esc(existingTextBeforeVoice) + ' ' : '') + `<span class="draft-part">${esc(draft)}</span>`;
+  input.style.height = 'auto';
+  input.style.height = Math.min(overlay.scrollHeight, 160) + 'px';
+}
+
+function applyVoiceSmartPunctuation(raw) {
+  let t = raw;
+  [
+    [/\s*,?\s*punto\s+y\s+coma\b\.?/gi, ';'], [/\s*,?\s*puntos\s+suspensivos\b\.?/gi, '...'],
+    [/\s*,?\s*dos\s+puntos\b\.?/gi, ':'], [/\s*,?\s*signo\s+de\s+interrogaci[oó]n\b\.?/gi, '?'],
+    [/\s*,?\s*cierra\s+interrogaci[oó]n\b\.?/gi, '?'], [/\s*,?\s*abre\s+interrogaci[oó]n\b\.?/gi, ' ¿'],
+    [/\s*,?\s*signo\s+de\s+exclamaci[oó]n\b\.?/gi, '!'], [/\s*,?\s*cierra\s+exclamaci[oó]n\b\.?/gi, '!'],
+    [/\s*,?\s*abre\s+exclamaci[oó]n\b\.?/gi, ' ¡'], [/\s*,?\s*nueva\s+l[ií]nea\b\.?/gi, '\n'],
+    [/\s*,?\s*salto\s+de\s+l[ií]nea\b\.?/gi, '\n'], [/\s*,?\s*abre\s+par[eé]ntesis\b\.?/gi, ' ('],
+    [/\s*,?\s*cierra\s+par[eé]ntesis\b\.?/gi, ')'], [/\s*,?\s*abre\s+comillas\b\.?/gi, ' "'],
+    [/\s*,?\s*cierra\s+comillas\b\.?/gi, '"'], [/\s*,?\s*comillas\b\.?/gi, '"'],
+    [/\s*,?\s*coma\b\.?/gi, ','], [/\s*,?\s*punto\b\.?/gi, '.']
+  ].forEach(([re, sym]) => { t = t.replace(re, sym); });
+  t = t.replace(/[ \t]+([,.;:!?])/g, '$1').replace(/([(¿¡"])[ \t]+/g, '$1').replace(/\n[ \t]+/g, '\n').replace(/[ \t]{2,}/g, ' ').trim();
+  if (t) t = t.charAt(0).toUpperCase() + t.slice(1);
+  return t;
+}
+
+function finalizeVoiceText() {
+  const clean = applyVoiceSmartPunctuation((committedVoiceText + ' ' + interimVoiceText).trim());
+  overlay.classList.remove('active');
+  input.classList.remove('voice-drafting');
+  input.value = existingTextBeforeVoice ? (existingTextBeforeVoice + ' ' + clean).trim() : clean;
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 160) + 'px';
+  committedVoiceText = interimVoiceText = existingTextBeforeVoice = '';
+  refreshActionMode();
+}
+
+let audioCtx = null, audioStream = null, analyser = null, auroraRAF = null, auroraBlobsL = [], auroraBlobsR = [];
+function getAuroraBlobs() {
+  if (!auroraBlobsL.length) {
+    auroraBlobsL = [...document.querySelectorAll('#aurora-left .aurora-blob')];
+    auroraBlobsR = [...document.querySelectorAll('#aurora-right .aurora-blob')];
+  }
+}
+async function startAuroraVisualizer() {
+  try {
+    audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const source = audioCtx.createMediaStreamSource(audioStream);
+    analyser = audioCtx.createAnalyser(); analyser.fftSize = 64; analyser.smoothingTimeConstant = 0.7;
+    source.connect(analyser);
+    getAuroraBlobs();
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    document.getElementById('aurora-left').classList.add('active');
+    document.getElementById('aurora-right').classList.add('active');
+    (function draw() {
+      analyser.getByteFrequencyData(data);
+      const n = auroraBlobsL.length, step = Math.floor(data.length / n) || 1;
+      for (let i = 0; i < n; i++) {
+        const amt = (data[i * step] || 0) / 255;
+        [auroraBlobsL[i], auroraBlobsR[i]].forEach(b => { b.style.transform = `scaleX(${0.25 + amt * 0.65})`; b.style.opacity = 0.16 + amt * 0.42; });
+      }
+      auroraRAF = requestAnimationFrame(draw);
+    })();
+  } catch (err) { console.warn('Aurora de voz no disponible:', err); }
+}
+function stopAuroraVisualizer() {
+  if (auroraRAF) { cancelAnimationFrame(auroraRAF); auroraRAF = null; }
+  document.getElementById('aurora-left').classList.remove('active');
+  document.getElementById('aurora-right').classList.remove('active');
+  getAuroraBlobs();
+  auroraBlobsL.concat(auroraBlobsR).forEach(b => { b.style.transform = 'scaleX(0.25)'; b.style.opacity = 0.16; });
+  if (audioStream) { audioStream.getTracks().forEach(t => t.stop()); audioStream = null; }
+  if (audioCtx) { try { audioCtx.close(); } catch (e) {} audioCtx = null; }
+  analyser = null;
+}
+function endVoiceSession() {
+  isListening = false;
+  actionBtn.classList.remove('mic-active');
+  stopAuroraVisualizer();
+  input.readOnly = false;
+  finalizeVoiceText();
+  recognition = null;
+}
+function startVoice() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { alert('Este navegador no permite dictado por voz. Prueba con Chrome.'); return; }
+  if (isListening) { manualStop = true; if (recognition) { try { recognition.stop(); } catch (e) {} } return; }
+  existingTextBeforeVoice = input.value.trim();
+  committedVoiceText = interimVoiceText = '';
+  manualStop = false;
+  let restartsWithoutResult = 0, gotAnyResult = false;
+  input.readOnly = true;
+  input.classList.add('voice-drafting');
+  overlay.classList.add('active');
+  renderComposerOverlay();
+  function create() {
+    const r = new SR();
+    r.lang = navigator.language || 'es-ES'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+    r.onstart = () => { isListening = true; actionBtn.classList.add('mic-active'); if (!audioCtx) startAuroraVisualizer(); };
+    r.onresult = e => {
+      gotAnyResult = true; restartsWithoutResult = 0;
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const chunk = e.results[i][0].transcript;
+        if (e.results[i].isFinal) committedVoiceText = (committedVoiceText + ' ' + chunk).trim(); else interim += chunk;
+      }
+      interimVoiceText = interim; renderComposerOverlay();
+    };
+    r.onerror = e => {
+      if (e.error === 'not-allowed' || e.error === 'audio-capture') { manualStop = true; alert('Permiso de micrófono denegado. Actívalo en la configuración del navegador.'); }
+    };
+    r.onend = () => {
+      if (manualStop) { endVoiceSession(); return; }
+      if (!gotAnyResult && ++restartsWithoutResult >= 6) {
+        manualStop = true; endVoiceSession();
+        alert('No se pudo transcribir la voz. Revisa la conexión a internet e inténtalo de nuevo.');
+        return;
+      }
+      try { recognition = create(); recognition.start(); } catch (err) { endVoiceSession(); }
+    };
+    return r;
+  }
+  try { recognition = create(); recognition.start(); }
+  catch (e) { isListening = false; actionBtn.classList.remove('mic-active'); input.readOnly = false; overlay.classList.remove('active'); input.classList.remove('voice-drafting'); }
+}
+
+// ── ENVÍO ──
+let currentAbortController = null;
+function stopGeneration() { if (currentAbortController) { currentAbortController.abort(); currentAbortController = null; } }
+
+function handleAction() {
+  if (isTyping) { stopGeneration(); return; }
+  if (isListening) { startVoice(); return; }
+  if (input.value.trim() || selectedFile) sendMessage(); else startVoice();
+}
+
+function resetComposer() {
+  input.value = ''; input.style.height = 'auto';
+  overlay.innerHTML = ''; overlay.classList.remove('active');
+  input.classList.remove('voice-drafting'); input.readOnly = false;
+  clearFile(); refreshActionMode();
+}
+
+function showWelcome() {
+  document.getElementById('chat-messages').innerHTML = `<div id="welcome">
+    <div class="welcome-logo"><img src="${LOGO_SRC}" alt="Dex"/></div>
+    <div class="welcome-title">¿En qué puedo<br>ayudarte?</div>
+  </div>`;
+}
+
+function newChat() {
+  stopGeneration();
+  currentConvId = null;
+  chatHistory = [];
+  showWelcome();
+  resetComposer();
+  renderConvList();
+}
+
+// Reduce imágenes grandes antes de enviarlas (menos coste y menos espera)
+function imageToJpeg(file, maxSide = 1568) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo leer la imagen')); };
+    img.src = url;
+  });
+}
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1]);
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+function fileToText(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = reject;
+    r.readAsText(file);
+  });
+}
+
+// Convierte el archivo adjunto en bloques para la API
+async function attachmentBlocks(file) {
+  if (!file) return { blocks: [], extraText: '' };
+  if (/^image\//.test(file.type)) {
+    return { blocks: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await imageToJpeg(file) } }], extraText: '' };
+  }
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+    if (file.size > 20 * 1024 * 1024) throw new Error('El PDF pesa más de 20 MB.');
+    return { blocks: [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: await fileToBase64(file) } }], extraText: '' };
+  }
+  const text = await fileToText(file);
+  if (text.length > 200000) throw new Error('El archivo de texto es demasiado largo (más de 200.000 caracteres). Recórtalo o pásalo por partes.');
+  return { blocks: [], extraText: `\n\n--- Archivo adjunto: ${file.name} ---\n${text}` };
+}
+
+// Guarda el último turno para poder "Regenerar"
+let lastTurn = null; // { text, file }
+
+async function sendMessage(isRegenerate) {
+  if (isTyping) return;
+  if (!getKey('anthropic')) { openModal(); return; }
+
+  let text, file;
+  if (!isRegenerate) {
+    text = input.value.trim();
+    file = selectedFile;
+    if (!text && !file) return;
+    const w = document.getElementById('welcome'); if (w) w.remove();
+    appendUser(text, file || null);
+    resetComposer();
+    if (!currentConvId) createConversation(text || (file ? file.name : ''));
+    const userMsg = { role: 'user', content: text || (file && /^image\//.test(file.type) ? '(imagen adjunta)' : '(archivo adjunto)') };
+    if (file) { if (/^image\//.test(file.type)) userMsg.img = true; else userMsg.file = file.name; }
+    chatHistory.push(userMsg);
+    updateConv(currentConvId, c => c.messages.push(userMsg));
+    lastTurn = { text, file };
+  } else {
+    if (!lastTurn) return;
+    ({ text, file } = lastTurn);
+    // quitar la última respuesta del asistente (de pantalla, memoria y almacenamiento)
+    if (chatHistory.length && chatHistory[chatHistory.length - 1].role === 'assistant') {
+      chatHistory.pop();
+      updateConv(currentConvId, c => { if (c.messages.length && c.messages[c.messages.length - 1].role === 'assistant') c.messages.pop(); });
+      const bots = document.querySelectorAll('.msg-row.bot');
+      if (bots.length) bots[bots.length - 1].remove();
+    }
+  }
+
+  showTyping();
+  currentAbortController = new AbortController();
+  const signal = currentAbortController.signal;
+  let streamingStarted = false;
+
+  try {
+    const [context, att] = await Promise.all([buildContext(text), attachmentBlocks(file)]);
+    if (signal.aborted) throw new DOMException('cancelado', 'AbortError');
+    const prior = historyForApi(chatHistory.slice(0, -1));
+    const current = [...att.blocks, { type: 'text', text: `${text || 'Analiza el archivo adjunto.'}${att.extraText}\n\n--- Contexto de mercado actual ---\n${context}`.trim() }];
+    const messages = [...prior, { role: 'user', content: current }];
+
+    const reply = await callClaude({
+      system: SYSTEM_PROMPT, messages, maxTokens: MAX_TOKENS, signal,
+      onToken: delta => { if (!streamingStarted) { streamingStarted = true; startBotStreaming(); } queueStreamingToken(delta); }
+    });
+    const replyText = reply || 'Sin respuesta.';
+    if (streamingStarted) finalizeBotStreaming(renderMd(replyText)); else appendBot(renderMd(replyText));
+    removeTyping();
+    const botMsg = { role: 'assistant', content: replyText };
+    chatHistory.push(botMsg);
+    updateConv(currentConvId, c => c.messages.push(botMsg));
+    renderConvList();
+  } catch (err) {
+    const partial = streamingAccumulatedText;
+    removeTyping();
+    if (err.name === 'AbortError') {
+      // Si el usuario corta a medias, conserva lo ya escrito
+      if (streamingBotDiv && partial.trim()) {
+        finalizeBotStreaming(renderMd(partial));
+        const botMsg = { role: 'assistant', content: partial };
+        chatHistory.push(botMsg);
+        updateConv(currentConvId, c => c.messages.push(botMsg));
+      } else if (streamingBotDiv) { streamingBotDiv.remove(); streamingBotDiv = null; }
+      return;
+    }
+    if (streamingBotDiv) { streamingBotDiv.remove(); streamingBotDiv = null; }
+    const msg = err.message === 'Failed to fetch' ? 'Sin conexión a internet o la petición fue bloqueada.' : err.message;
+    appendBot(`<p class="err-msg">⚠️ ${esc(msg)}</p>`);
+  }
+}
+
+function regenerateLast() { sendMessage(true); }
+
+function appendUser(text, file) {
+  const msgs = document.getElementById('chat-messages');
+  const d = document.createElement('div');
+  d.className = 'msg-row user';
+  const copyId = 'user-msg-' + (++msgActionIdSeq);
+  const fileChip = name => `<div class="user-file-chip">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      <span>${esc(name)}</span></div>`;
+  let mediaTag = '';
+  if (file && file.stored === 'img') mediaTag = fileChip('Imagen adjunta');
+  else if (file && file.stored === 'file') mediaTag = fileChip(file.name);
+  else if (file && /^image\//.test(file.type)) mediaTag = `<img src="${URL.createObjectURL(file)}" class="user-img-thumb" alt="imagen adjunta" onclick="openLightbox(this)" style="cursor:zoom-in"/>`;
+  else if (file) mediaTag = fileChip(file.name);
+  const showText = text && !(file && file.stored && /^\((imagen|archivo) adjunt[oa]\)$/.test(text));
+  const bubble = showText ? `<div class="msg-bubble" id="${copyId}">${esc(text)}</div>` : '';
+  const copyBtn = showText ? `<div class="msg-actions"><button class="msg-action-btn" title="Copiar" onclick="copyText('${copyId}', this)">${ICON_COPY}</button></div>` : '';
+  d.innerHTML = (mediaTag ? `<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">${mediaTag}${bubble}</div>` : bubble) + copyBtn;
+  msgs.appendChild(d); scrollDown();
+}
+
+function showTyping() {
+  isTyping = true;
+  iconMic.style.display = 'none'; iconSend.style.display = 'none'; iconStop.style.display = 'block';
+  actionBtn.classList.remove('send-mode'); actionBtn.classList.add('stop-mode');
+  const d = document.createElement('div');
+  d.className = 'msg-row bot'; d.id = 'typing-row';
+  d.innerHTML = '<div class="typing-dots"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div>';
+  document.getElementById('chat-messages').appendChild(d); scrollDown();
+}
+function removeTyping() {
+  const t = document.getElementById('typing-row'); if (t) t.remove();
+  isTyping = false; currentAbortController = null;
+  iconStop.style.display = 'none'; actionBtn.classList.remove('stop-mode');
+  refreshActionMode();
+}
+
+// ── STREAMING ──
+let streamingBotDiv = null, streamingContentId = null, streamingAccumulatedText = '';
+let msgActionIdSeq = 0;
+const ICON_COPY = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+const ICON_REGEN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>';
+
+function stripMd(t) {
+  return t.replace(/^#{1,3} /gm, '').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/\*([^*\n]+)\*/g, '$1').replace(/^---+$/gm, '');
+}
+function botActions(actionId, withRegen) {
+  return `<div class="msg-actions">
+    <button class="msg-action-btn" title="Copiar" onclick="copyText('${actionId}-content', this)">${ICON_COPY}</button>
+    ${withRegen ? `<button class="msg-action-btn" title="Regenerar" onclick="regenerateLast()">${ICON_REGEN}</button>` : ''}
+  </div>`;
+}
+function startBotStreaming() {
+  const t = document.getElementById('typing-row'); if (t) t.remove();
+  streamingAccumulatedText = '';
+  const d = document.createElement('div');
+  d.className = 'msg-row bot';
+  const actionId = 'msg-act-' + (++msgActionIdSeq);
+  d.setAttribute('data-action-id', actionId);
+  d.innerHTML = `<div class="streaming-wrap"><div class="msg-content" id="${actionId}-content"></div><div class="streaming-fade"></div></div>`;
+  document.getElementById('chat-messages').appendChild(d);
+  streamingBotDiv = d; streamingContentId = actionId + '-content';
+  requestAnimationFrame(() => { const s = document.getElementById('chat-scroll'); s.scrollTop = Math.max(0, d.offsetTop - 16); });
+}
+function queueStreamingToken(delta) {
+  streamingAccumulatedText += delta;
+  const el = document.getElementById(streamingContentId);
+  if (el) el.innerHTML = esc(stripMd(streamingAccumulatedText)) + '<span class="streaming-cursor"></span>';
+}
+function finalizeBotStreaming(html) {
+  streamingAccumulatedText = '';
+  if (!streamingBotDiv) return;
+  const actionId = streamingBotDiv.getAttribute('data-action-id');
+  document.querySelectorAll('.msg-action-btn[title="Regenerar"]').forEach(b => b.remove());
+  streamingBotDiv.innerHTML = `<div class="msg-content" id="${actionId}-content">${html}</div>${botActions(actionId, true)}`;
+  streamingBotDiv = null; streamingContentId = null;
+}
+function appendBot(html, fromHistory) {
+  const d = document.createElement('div');
+  d.className = 'msg-row bot';
+  const actionId = 'msg-act-' + (++msgActionIdSeq);
+  if (!fromHistory) document.querySelectorAll('.msg-action-btn[title="Regenerar"]').forEach(b => b.remove());
+  d.innerHTML = `<div class="msg-content" id="${actionId}-content">${html}</div>${botActions(actionId, !fromHistory && !!lastTurn)}`;
+  document.getElementById('chat-messages').appendChild(d);
+  if (!fromHistory) setTimeout(() => { const s = document.getElementById('chat-scroll'); s.scrollTo({ top: Math.max(0, d.offsetTop - 12), behavior: 'smooth' }); }, 40);
+}
+
+function copyText(id, btn) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const text = el.innerText || el.textContent || '';
+  const done = () => {
+    btn.classList.add('copied');
+    const original = btn.innerHTML;
+    btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>';
+    setTimeout(() => { btn.innerHTML = original; btn.classList.remove('copied'); }, 1400);
+  };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done).catch(() => {});
+  else { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) {} ta.remove(); }
+}
+
+function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>'); }
+function escAttr(t) { return String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+
+function renderMd(text) {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/^### (.+)$/gm, '<h3 style="font-size:1.1em;font-weight:700;margin:14px 0 6px">$1</h3>')
+    .replace(/^## (.+)$/gm, '<h2 style="font-size:1.25em;font-weight:700;margin:16px 0 8px">$1</h2>')
+    .replace(/^# (.+)$/gm, '<h1 style="font-size:1.4em;font-weight:700;margin:18px 0 10px">$1</h1>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*\n]+?)\*/g, '<em>$1</em>')
+    .replace(/^---+$/gm, '<hr style="border:none;border-top:1px solid #444;margin:10px 0">')
+    .replace(/\n/g, '<br>');
+}
+
+// ── AJUSTES ──
+function openModal() {
+  document.getElementById('modal-overlay').classList.add('open');
+  document.getElementById('save-status').style.display = 'none';
+  const a = getKey('anthropic'), t = getKey('twelve');
+  const inA = document.getElementById('in-anthropic'), inT = document.getElementById('in-twelve');
+  inA.value = ''; inT.value = '';
+  inA.placeholder = a ? `Guardada (…${a.slice(-4)}). Pega otra para cambiarla` : 'sk-ant-...';
+  inT.placeholder = t ? `Guardada (…${t.slice(-4)}). Pega otra para cambiarla` : 'Para forex, oro, petróleo y acciones';
+}
+function closeModal() { document.getElementById('modal-overlay').classList.remove('open'); }
+function closeModalOutside(e) { if (e.target === document.getElementById('modal-overlay')) closeModal(); }
+
+function setStatus(which, ok, text) {
+  document.getElementById('dot-' + which).classList.toggle('on', !!ok);
+  document.getElementById('st-' + which).textContent = text;
+}
+
+async function saveKeys() {
+  const a = document.getElementById('in-anthropic').value.trim();
+  const t = document.getElementById('in-twelve').value.trim();
+  if (a) localStorage.setItem(LS.anthropic, a);
+  if (t) { localStorage.setItem(LS.twelve, t); localStorage.removeItem(LS.cache); }
+  const saved = document.getElementById('save-status');
+  saved.style.display = 'block';
+  setTimeout(() => saved.style.display = 'none', 2000);
+  openModal();
+  checkConnections();
+}
+
+function wipeKeys() {
+  if (!confirm('¿Borrar las claves guardadas en este dispositivo?')) return;
+  localStorage.removeItem(LS.anthropic); localStorage.removeItem(LS.twelve); localStorage.removeItem(LS.cache);
+  openModal();
+  setStatus('anthropic', false, 'Anthropic: sin clave');
+  setStatus('twelve', false, 'Twelve Data: sin clave');
+}
+
+async function checkConnections() {
+  // Anthropic: petición mínima (1 token de salida, coste despreciable)
+  if (!getKey('anthropic')) setStatus('anthropic', false, 'Anthropic: falta la clave');
+  else {
+    setStatus('anthropic', false, 'Anthropic: comprobando…');
+    try {
+      await callClaude({ messages: [{ role: 'user', content: 'ok' }], maxTokens: 1, noThinking: true });
+      setStatus('anthropic', true, 'Anthropic: conectado');
+    } catch (e) { setStatus('anthropic', false, 'Anthropic: ' + e.message); }
+  }
+  // Twelve Data: /api_usage no gasta créditos
+  if (!getKey('twelve')) setStatus('twelve', false, 'Twelve Data: sin clave (solo habrá crypto)');
+  else {
+    setStatus('twelve', false, 'Twelve Data: comprobando…');
+    try {
+      const d = await fetchJSON(`https://api.twelvedata.com/api_usage?apikey=${encodeURIComponent(getKey('twelve'))}`);
+      if (d && d.status === 'error') throw new Error(d.message);
+      setStatus('twelve', true, `Twelve Data: conectado (${d.current_usage ?? '?'}/${d.plan_limit ?? '?'} usadas este minuto)`);
+    } catch (e) { setStatus('twelve', false, 'Twelve Data: ' + String(e.message).slice(0, 80)); }
+  }
+  try { const p = await binancePrice('BTCUSDT'); setStatus('binance', true, `Binance: conectado (BTC ${p.price})`); }
+  catch { setStatus('binance', false, 'Binance: sin respuesta'); }
+}
+
+// ── ARCHIVOS ──
+function setFile(f) {
+  selectedFile = f;
+  document.getElementById('file-name').textContent = f.name;
+  document.getElementById('file-preview').style.display = 'flex';
+  const thumb = document.getElementById('file-preview-thumb'), icon = document.getElementById('file-preview-icon');
+  if (/^image\//.test(f.type)) { thumb.src = URL.createObjectURL(f); thumb.style.display = 'block'; icon.style.display = 'none'; }
+  else { thumb.style.display = 'none'; icon.style.display = 'block'; }
+  document.querySelector('.pill-plus').style.color = 'var(--logo-green)';
+  refreshActionMode();
+}
+function onFileSelected(e) { const f = e.target.files[0]; if (f) setFile(f); }
+function clearFile() {
+  selectedFile = null;
+  document.getElementById('file-input').value = '';
+  document.getElementById('file-preview').style.display = 'none';
+  document.querySelector('.pill-plus').style.color = '';
+  refreshActionMode();
+}
+
+// Pegar imagen desde el portapapeles
+document.addEventListener('paste', e => {
+  const item = [...(e.clipboardData?.items || [])].find(i => i.kind === 'file');
+  if (item) { const f = item.getAsFile(); if (f) { e.preventDefault(); setFile(f); } }
+});
+
+// ── DRAG & DROP ──
+(function () {
+  let dragCounter = 0;
+  const ov = document.getElementById('drop-overlay');
+  const hide = () => { ov.classList.remove('active', 'over'); dragCounter = 0; };
+  window.addEventListener('dragenter', e => { if (!e.dataTransfer?.types?.includes('Files')) return; dragCounter++; ov.classList.add('active'); });
+  window.addEventListener('dragleave', () => { if (--dragCounter <= 0) hide(); });
+  window.addEventListener('dragover', e => { if (!e.dataTransfer?.types?.includes('Files')) return; e.preventDefault(); ov.classList.add('over'); });
+  window.addEventListener('drop', e => { e.preventDefault(); hide(); const f = e.dataTransfer?.files?.[0]; if (f) { setFile(f); input.focus(); } });
+})();
+
+// ── LIGHTBOX ──
+let lbScale = 1;
+function openLightbox(imgEl) {
+  const lbImg = document.getElementById('lightbox-img');
+  lbImg.src = imgEl.src; lbScale = 1; lbImg.style.transform = 'scale(1)';
+  document.getElementById('lightbox').classList.add('active');
+}
+function closeLightbox(e) {
+  if (e && e.target !== document.getElementById('lightbox') && e.target !== document.getElementById('lightbox-close')) return;
+  document.getElementById('lightbox').classList.remove('active');
+}
+function zoomLightbox(delta) {
+  lbScale = Math.min(4, Math.max(0.5, lbScale + delta));
+  document.getElementById('lightbox-img').style.transform = `scale(${lbScale})`;
+}
+document.getElementById('lightbox').addEventListener('wheel', e => {
+  if (!document.getElementById('lightbox').classList.contains('active')) return;
+  e.preventDefault(); zoomLightbox(e.deltaY < 0 ? 0.15 : -0.15);
+}, { passive: false });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { document.getElementById('lightbox').classList.remove('active'); closeModal(); }
+});
+
+// ── ARRANQUE ──
+newChat();
+if (!getKey('anthropic')) openModal();
+</script>
+</body>
+</html>
