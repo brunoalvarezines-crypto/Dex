@@ -1,0 +1,46 @@
+name: Publicar Dex
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar web
+        run: |
+          mkdir _site
+          cp index.html manifest.json sw.js _site/
+          base64 -d logo.b64 | gunzip > logo512.png
+          pip install --quiet pillow
+          python3 - <<'PY'
+          from PIL import Image
+          logo = Image.open('logo512.png').convert('RGBA')
+          logo.resize((192, 192), Image.LANCZOS).save('_site/logo.png')
+          def icon(size, scale):
+              bg = Image.new('RGBA', (size, size), (8, 12, 10, 255))
+              s = int(size * scale)
+              bg.alpha_composite(logo.resize((s, s), Image.LANCZOS), ((size - s) // 2, (size - s) // 2))
+              return bg.convert('RGB')
+          icon(192, 1.0).save('_site/icon-192.png')
+          icon(512, 1.0).save('_site/icon-512.png')
+          icon(512, 0.8).save('_site/icon-512-maskable.png')
+          PY
+          ls -la _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
